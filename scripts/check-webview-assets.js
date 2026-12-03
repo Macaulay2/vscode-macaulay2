@@ -4,6 +4,7 @@ const path = require("path");
 const requiredAssets = [
   "media/webview.html",
   "media/main.js",
+  "media/notebookRenderer.js",
   "media/VectorGraphics.js",
   "media/minimal.css",
   "media/katex/katex.min.js",

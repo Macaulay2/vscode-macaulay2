@@ -309,7 +309,7 @@
 		"watch": "node esbuild.js --watch",
 		"clean": "rimraf node_modules out dist package-lock.json",
 		"test": "rimraf out/test && npm run compile && npm run compile-tests && vscode-test",
-		"update": "M2 --script generate-symbols.m2 && prettier --write src/backend/completionProviders.ts src/backend/operators.ts",
+		"update": "M2 --script generate-symbols.m2",
 		"update-grammar": "vscode-grammar-updater Macaulay2/language-macaulay2 grammars/macaulay2.tmLanguage.json ./syntaxes/macaulay2.tmLanguage.json grammars/simpledoc.tmLanguage.json ./syntaxes/simpledoc.tmLanguage.json",
 		"format": "prettier --write src/*/*.ts"
 	},

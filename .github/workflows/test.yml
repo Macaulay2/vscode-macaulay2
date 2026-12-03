@@ -22,9 +22,10 @@ jobs:
         run: xvfb-run -a npm run test
       - name: Check generated files are up to date
         # Regenerating from the installed Macaulay2 must be a no-op.  A diff
-        # here means either a generated file was edited or left unformatted,
-        # or Macaulay2 itself gained a symbol or operator that the committed
-        # completions and formatter do not know about.
+        # here means either a generated file or its template was edited
+        # without running "npm run update", or Macaulay2 itself gained a
+        # symbol or operator that the committed completions and formatter do
+        # not know about.
         run: |
           npm run update
           git diff --exit-code

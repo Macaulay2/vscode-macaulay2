@@ -86,7 +86,7 @@ const grammarFiles: string[] = JSON.parse(
 // leftmost-first alternation, none of which are visible by reading the JSON.
 //
 const scopeNames: { [scope: string]: string } = {
-  "source.macaulay2": "macaulay2.tmLanguage.json",
+  "source.m2": "macaulay2.tmLanguage.json",
   "text.macaulay2.simpledoc": "simpledoc.tmLanguage.json",
 };
 
@@ -116,8 +116,8 @@ async function tokenize(source: string): Promise<[string, string][]> {
     });
   }
 
-  const grammar = await registry.loadGrammar("source.macaulay2");
-  if (!grammar) throw new Error("could not load source.macaulay2");
+  const grammar = await registry.loadGrammar("source.m2");
+  if (!grammar) throw new Error("could not load source.m2");
 
   const tokens: [string, string][] = [];
   let ruleStack = textmate.INITIAL;

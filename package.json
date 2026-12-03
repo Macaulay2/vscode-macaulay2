@@ -309,7 +309,8 @@
 		"watch": "node esbuild.js --watch",
 		"clean": "rimraf node_modules out dist package-lock.json",
 		"test": "rimraf out/test && npm run compile && npm run compile-tests && vscode-test",
-		"update": "M2 --script generate-grammar.m2 && node scripts/generate-syntax.js",
+		"update": "M2 --script generate-symbols.m2 && prettier --write src/backend/completionProviders.ts src/backend/operators.ts",
+		"update-grammar": "vscode-grammar-updater Macaulay2/language-macaulay2 grammars/macaulay2.tmLanguage.json ./syntaxes/macaulay2.tmLanguage.json grammars/simpledoc.tmLanguage.json ./syntaxes/simpledoc.tmLanguage.json",
 		"format": "prettier --write src/*/*.ts"
 	},
 	"devDependencies": {
@@ -326,6 +327,7 @@
 		"rimraf": "^6.0.1",
 		"tslint": "^5.12.1",
 		"typescript": "^5.4.0",
+		"vscode-grammar-updater": "^1.1.0",
 		"vscode-languageclient": "^9.0.1",
 		"vscode-oniguruma": "^2.0.1",
 		"vscode-textmate": "^9.3.2"

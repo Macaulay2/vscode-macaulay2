@@ -1,0 +1,17 @@
+{
+	"registrations": [
+		{
+			"component": {
+				"type": "git",
+				"git": {
+					"name": "Macaulay2/language-macaulay2",
+					"repositoryUrl": "https://github.com/Macaulay2/language-macaulay2",
+					"commitHash": "a8e2de9159e14994590d8149d3eff40b5dd01c4d"
+				}
+			},
+			"license": "MIT",
+			"version": "1.0.0"
+		}
+	],
+	"version": 1
+}

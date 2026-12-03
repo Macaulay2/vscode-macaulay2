@@ -1,8 +1,9 @@
 //
 // Validation for the TextMate grammars in syntaxes/.
 //
-// These grammars are generated (see generate-grammar.m2), and they are also
-// re-parsed at runtime by getWebviewSyntax() in repl.ts to build the webview
+// The Macaulay2 and SimpleDoc grammars are fetched from language-macaulay2
+// (see "npm run update-grammar"), and the Macaulay2 one is also re-parsed at
+// runtime by getWebviewSyntax() in repl.ts to build the webview
 // REPL highlighter.  That second consumer compiles the patterns with the
 // browser's own RegExp engine, so every regex here has to be valid JavaScript
 // as well as valid Oniguruma -- which rules out POSIX classes such as
@@ -71,8 +72,7 @@ function collectRegexes(node: unknown, where: string): [string, string][] {
 //
 // Taken from the manifest rather than by globbing syntaxes/, so that a grammar
 // added to the extension without being validated here fails a test rather than
-// quietly going unchecked.  It also keeps the templates and m2-tokens.json,
-// which live in the same directory but are not grammars, out of the list.
+// quietly going unchecked.
 //
 const grammarFiles: string[] = JSON.parse(
   fs.readFileSync(path.join(projectRoot, "package.json"), "utf8"),
@@ -186,16 +186,6 @@ suite("TextMate Grammars", () => {
         );
       });
 
-      test("has no unsubstituted generator placeholders", () => {
-        const raw = fs.readFileSync(path.join(syntaxesDir, file), "utf8");
-        const leftover = raw.match(/@[A-Z0-9_]+@/g);
-        assert.strictEqual(
-          leftover,
-          null,
-          `run "npm run update"; leftover placeholders: ${leftover?.join(", ")}`,
-        );
-      });
-
       test("every pattern is reachable from the root or an include", () => {
         const grammar = readGrammar(file);
         const repository = grammar.repository ?? {};
@@ -282,53 +272,6 @@ suite("TextMate Grammars", () => {
           `${name} only produced ${wordListSizes[name]} words`,
         ),
       );
-    });
-  });
-
-  suite("generated files are in sync with their templates", () => {
-    test("re-rendering the templates reproduces what is committed", async () => {
-      // Pure JavaScript over the checked-in m2-tokens.json, so this runs
-      // without Macaulay2 and catches a grammar edited in the .json instead of
-      // the .in, or a generator that was never re-run.
-      // Loaded through a computed path so esbuild leaves it as a runtime
-      // require: bundling it would rebase its __dirname into out/.
-      const generatorPath = path.join(
-        projectRoot,
-        "scripts",
-        "generate-syntax.js",
-      );
-      const { render, readTokens, format, generatedElsewhere } = require(
-        generatorPath,
-      );
-
-      const rendered: { [file: string]: string } = await render(readTokens());
-
-      for (const [outfile, contents] of Object.entries(rendered)) {
-        const committed = fs.readFileSync(
-          path.join(projectRoot, outfile),
-          "utf8",
-        );
-        assert.strictEqual(
-          contents,
-          committed,
-          `${outfile} does not match its template; run "npm run update"`,
-        );
-      }
-
-      // The files Macaulay2 writes directly are not re-rendered here, but they
-      // should still be formatted, or "npm run format" would change them and
-      // the up-to-date check in CI would see drift.
-      for (const outfile of generatedElsewhere as string[]) {
-        const committed = fs.readFileSync(
-          path.join(projectRoot, outfile),
-          "utf8",
-        );
-        assert.strictEqual(
-          await format(outfile, committed),
-          committed,
-          `${outfile} is not formatted; run "npm run update"`,
-        );
-      }
     });
   });
 

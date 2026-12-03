@@ -316,6 +316,7 @@
 	"devDependencies": {
 		"@types/mocha": "^2.2.48",
 		"@types/node": "^10.12.21",
+		"@types/prismjs": "^1.26.6",
 		"@types/vscode": "^1.100.0",
 		"@vscode/test-cli": "^0.0.10",
 		"@vscode/test-electron": "^2.5.2",
@@ -324,6 +325,8 @@
 		"highlightjs-macaulay2": "^0.4.2",
 		"katex": "^0.16.47",
 		"prettier": "^3.5.3",
+		"prismjs": "^1.30.0",
+		"prismjs-macaulay2": "^0.1.0",
 		"rimraf": "^6.0.1",
 		"tslint": "^5.12.1",
 		"typescript": "^5.4.0",

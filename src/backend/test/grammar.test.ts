@@ -2,12 +2,7 @@
 // Validation for the TextMate grammars in syntaxes/.
 //
 // The Macaulay2 and SimpleDoc grammars are fetched from language-macaulay2
-// (see "npm run update-grammar"), and the Macaulay2 one is also re-parsed at
-// runtime by getWebviewSyntax() in repl.ts to build the webview
-// REPL highlighter.  That second consumer compiles the patterns with the
-// browser's own RegExp engine, so every regex here has to be valid JavaScript
-// as well as valid Oniguruma -- which rules out POSIX classes such as
-// [[:alpha:]], \h, and inline (?x) flags.  Nothing else checks that.
+// (see "npm run update-grammar").
 //
 
 import * as assert from "assert";
@@ -16,11 +11,6 @@ import * as path from "path";
 
 import * as oniguruma from "vscode-oniguruma";
 import * as textmate from "vscode-textmate";
-
-import {
-  extractWordsFromTextMateMatch,
-  WEBVIEW_SYNTAX_REPOSITORY_KEYS,
-} from "../repl";
 
 const projectRoot = path.resolve(__dirname, "..", "..");
 const syntaxesDir = path.join(projectRoot, "syntaxes");
@@ -36,37 +26,8 @@ interface TextMatePattern {
   [key: string]: unknown;
 }
 
-const regexKeys = ["match", "begin", "end", "while"] as const;
-
 function readGrammar(file: string): TextMatePattern {
   return JSON.parse(fs.readFileSync(path.join(syntaxesDir, file), "utf8"));
-}
-
-/** Every regex in the grammar, paired with a path describing where it lives. */
-function collectRegexes(node: unknown, where: string): [string, string][] {
-  const found: [string, string][] = [];
-
-  if (Array.isArray(node)) {
-    node.forEach((child, index) =>
-      found.push(...collectRegexes(child, `${where}[${index}]`)),
-    );
-    return found;
-  }
-
-  if (node === null || typeof node !== "object") return found;
-
-  for (const [key, value] of Object.entries(node)) {
-    if (
-      (regexKeys as readonly string[]).includes(key) &&
-      typeof value === "string"
-    ) {
-      found.push([value, `${where}.${key}`]);
-    } else {
-      found.push(...collectRegexes(value, `${where}.${key}`));
-    }
-  }
-
-  return found;
 }
 
 //
@@ -167,25 +128,6 @@ suite("TextMate Grammars", () => {
         assert.strictEqual(typeof grammar.scopeName, "string");
       });
 
-      test("every pattern compiles as a JavaScript RegExp", () => {
-        const grammar = readGrammar(file);
-        const failures: string[] = [];
-
-        collectRegexes(grammar, file).forEach(([source, where]) => {
-          try {
-            new RegExp(source);
-          } catch (err) {
-            failures.push(`${where}: ${source} -- ${(err as Error).message}`);
-          }
-        });
-
-        assert.deepStrictEqual(
-          failures,
-          [],
-          `patterns that do not compile:\n${failures.join("\n")}`,
-        );
-      });
-
       test("every pattern is reachable from the root or an include", () => {
         const grammar = readGrammar(file);
         const repository = grammar.repository ?? {};
@@ -201,77 +143,6 @@ suite("TextMate Grammars", () => {
           `repository entries nothing includes: ${unreferenced.join(", ")}`,
         );
       });
-    });
-  });
-
-  //
-  // getWebviewSyntax() in repl.ts only understands two shapes: a word list
-  // whose match ends in \b(a|b|c)\b with no inner parentheses, or a raw regex
-  // it hands to the browser.  Word patterns that lose that tail shape silently
-  // degrade the webview from per-word highlighting to one giant alternation,
-  // so pin the shape here rather than discovering it in the REPL.
-  //
-  suite("webview highlighter contract", () => {
-    const grammar = readGrammar("macaulay2.tmLanguage.json");
-
-    test("every repository entry the webview reads still exists", () => {
-      // getWebviewSyntax looks these up by name at runtime and silently
-      // returns nothing if one is renamed.
-      WEBVIEW_SYNTAX_REPOSITORY_KEYS.forEach((key) =>
-        assert.ok(
-          grammar.repository?.[key]?.patterns,
-          `repository.${key}.patterns is missing`,
-        ),
-      );
-    });
-
-    test("operator and number patterns compile in the browser", () => {
-      // These do not have the \\b(a|b|c)\\b word shape, so the webview hands
-      // them to the browser's RegExp as raw source.
-      const raw: string[] = [];
-
-      WEBVIEW_SYNTAX_REPOSITORY_KEYS.forEach((key) => {
-        (grammar.repository?.[key]?.patterns ?? []).forEach((pattern) => {
-          if (!pattern.match) return;
-          if (extractWordsFromTextMateMatch(pattern.match)) return;
-          raw.push(pattern.match);
-          new RegExp(pattern.match);
-        });
-      });
-
-      assert.ok(raw.length > 0, "expected some raw operator/number patterns");
-    });
-
-    test("the four word lists are still extractable", () => {
-      const wordListSizes: { [name: string]: number } = {};
-
-      [
-        grammar.repository?.keywords?.patterns,
-        grammar.repository?.support?.patterns,
-      ].forEach((group) => {
-        (group ?? []).forEach((pattern) => {
-          if (!pattern.name || !pattern.match) return;
-          const words = extractWordsFromTextMateMatch(pattern.match);
-          if (words) wordListSizes[pattern.name] = words.length;
-        });
-      });
-
-      const names = Object.keys(wordListSizes).sort();
-      assert.deepStrictEqual(names, [
-        "constant.language.macaulay2",
-        "entity.name.type.macaulay2",
-        "keyword.control.macaulay2",
-        "support.function.macaulay2",
-      ]);
-
-      // Style.m2 refuses to generate fewer than 1500 symbols overall, so these
-      // lists should be large; a collapsed one means the generator misfired.
-      names.forEach((name) =>
-        assert.ok(
-          wordListSizes[name] > 20,
-          `${name} only produced ${wordListSizes[name]} words`,
-        ),
-      );
     });
   });
 

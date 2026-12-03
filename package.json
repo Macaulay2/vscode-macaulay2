@@ -69,7 +69,7 @@
 		"grammars": [
 			{
 				"language": "macaulay2",
-				"scopeName": "source.macaulay2",
+				"scopeName": "source.m2",
 				"path": "./syntaxes/macaulay2.tmLanguage.json"
 			},
 			{

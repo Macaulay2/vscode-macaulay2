@@ -5,7 +5,7 @@
     "Grammar reference: https://github.com/Macaulay2/M2/wiki/Macaulay2-language-grammar"
   ],
   "name": "Macaulay2",
-  "scopeName": "source.macaulay2",
+  "scopeName": "source.m2",
   "fileTypes": ["m2"],
   "patterns": [
     {

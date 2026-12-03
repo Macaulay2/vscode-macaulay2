@@ -82,7 +82,7 @@ The completions and the formatter's operator list are generated from a running M
 npm run update
 ```
 
-That runs `generate-symbols.m2`, which fills in the templates `src/backend/completionProviders.ts.in` and `src/backend/operators.ts.in`, and then formats the results with Prettier. CI checks that regenerating is a no-op.
+That runs `generate-symbols.m2`, which fills in the templates `src/backend/completionProviders.ts.in` and `src/backend/operators.ts.in`. CI checks that regenerating is a no-op.
 
 ## Acknowledgements 
 

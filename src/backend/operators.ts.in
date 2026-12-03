@@ -11,4 +11,5 @@
  *
  * Sorted longest first, which is what lets the formatter match greedily.
  */
-export const spacedOperators: string[] = @M2SPACEDOPS@;
+export const spacedOperators: string[] = [@M2SPACEDOPS@
+];

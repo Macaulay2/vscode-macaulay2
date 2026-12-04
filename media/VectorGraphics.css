@@ -1,0 +1,44 @@
+svg.M2Svg {
+  stroke-linejoin: round;
+  stroke: var(--vscode-editor-foreground, currentColor);
+  stroke-opacity: 1;
+  fill: none;
+  fill-opacity: 1;
+  stroke-width: 1%;
+  display: inline;
+  position: relative;
+  vertical-align: middle;
+  height: inherit;
+  width: inherit;
+}
+
+svg.M2Svg path {
+  stroke: inherit;
+}
+
+svg.M2Svg text {
+  font-family: sans-serif;
+}
+
+svg.M2Svg .M2SvgDraggable {
+  cursor: grab;
+}
+
+svg.M2Svg .M2SvgDraggable.active {
+  cursor: grabbing;
+}
+
+svg.M2Svg > .gfxauto {
+  fill-opacity: 75%;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+svg.M2Svg:hover > .gfxauto {
+  visibility: visible;
+}
+
+svg.M2Svg .gfxauto:not(.active) .gfxautostop,
+svg.M2Svg .gfxauto.active .gfxautoplay {
+  visibility: hidden;
+}

@@ -20,6 +20,7 @@ async function build() {
         "client.test": "src/backend/test/client.test.ts",
         "extension.test": "src/backend/test/extension.test.ts",
         "grammar.test": "src/backend/test/grammar.test.ts",
+        "notebookRenderer.test": "src/webview/test/notebookRenderer.test.ts",
         "outputLayout.test": "src/webview/test/outputLayout.test.ts",
       },
       outdir: "out/test",

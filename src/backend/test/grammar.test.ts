@@ -26,6 +26,13 @@ interface TextMatePattern {
   [key: string]: unknown;
 }
 
+interface GrammarContribution {
+  scopeName: string;
+  path: string;
+  language?: string;
+  injectTo?: string[];
+}
+
 function readGrammar(file: string): TextMatePattern {
   return JSON.parse(fs.readFileSync(path.join(syntaxesDir, file), "utf8"));
 }
@@ -35,25 +42,37 @@ function readGrammar(file: string): TextMatePattern {
 // added to the extension without being validated here fails a test rather than
 // quietly going unchecked.
 //
-const grammarFiles: string[] = JSON.parse(
+const grammarContributions: GrammarContribution[] = JSON.parse(
   fs.readFileSync(path.join(projectRoot, "package.json"), "utf8"),
-).contributes.grammars.map((grammar: { path: string }) =>
-  path.basename(grammar.path),
-);
+).contributes.grammars;
 
 //
 // Tokenizing for real is the only way to test a TextMate grammar: the scopes
 // that come out depend on rule ordering, on the rule stack, and on Oniguruma's
 // leftmost-first alternation, none of which are visible by reading the JSON.
 //
-const scopeNames: { [scope: string]: string } = {
-  "source.m2": "macaulay2.tmLanguage.json",
-  "text.macaulay2.simpledoc": "simpledoc.tmLanguage.json",
+const macaulay2Scope = "source.macaulay2";
+const markdownScope = "text.html.markdown";
+const injectionScope = "test.macaulay2.injection";
+const fixtureGrammars: Record<string, TextMatePattern> = {
+  [markdownScope]: { scopeName: markdownScope, patterns: [] },
+  [injectionScope]: {
+    scopeName: injectionScope,
+    injectionSelector: `L:${macaulay2Scope}`,
+    patterns: [{ match: "\\btestInjectionToken\\b", name: injectionScope }],
+  },
 };
+const injectionContributions = [
+  ...grammarContributions,
+  { scopeName: injectionScope, injectTo: [macaulay2Scope] },
+];
 
 let registry: textmate.Registry | undefined;
 
-async function tokenize(source: string): Promise<[string, string][]> {
+async function tokenize(
+  source: string,
+  scopeName = macaulay2Scope,
+): Promise<[string, string][]> {
   if (!registry) {
     const wasm = fs.readFileSync(
       path.join(
@@ -70,15 +89,24 @@ async function tokenize(source: string): Promise<[string, string][]> {
         createOnigScanner: (sources) => new oniguruma.OnigScanner(sources),
         createOnigString: (str) => new oniguruma.OnigString(str),
       }),
-      loadGrammar: async (scope) =>
-        scope in scopeNames
-          ? (readGrammar(scopeNames[scope]) as unknown as textmate.IRawGrammar)
-          : null,
+      loadGrammar: async (scope) => {
+        const contribution = grammarContributions.find(
+          (grammar) => grammar.scopeName === scope,
+        );
+        const grammar = contribution
+          ? readGrammar(path.basename(contribution.path))
+          : fixtureGrammars[scope];
+        return (grammar as unknown as textmate.IRawGrammar) ?? null;
+      },
+      getInjections: (scope) =>
+        injectionContributions
+          .filter((grammar) => grammar.injectTo?.includes(scope))
+          .map((grammar) => grammar.scopeName),
     });
   }
 
-  const grammar = await registry.loadGrammar("source.m2");
-  if (!grammar) throw new Error("could not load source.m2");
+  const grammar = await registry.loadGrammar(scopeName);
+  if (!grammar) throw new Error(`could not load ${scopeName}`);
 
   const tokens: [string, string][] = [];
   let ruleStack = textmate.INITIAL;
@@ -97,8 +125,12 @@ async function tokenize(source: string): Promise<[string, string][]> {
 }
 
 /** The innermost scope covering the first occurrence of `text`. */
-async function scopeOf(source: string, text: string): Promise<string> {
-  const tokens = await tokenize(source);
+async function scopeOf(
+  source: string,
+  text: string,
+  scopeName?: string,
+): Promise<string> {
+  const tokens = await tokenize(source, scopeName);
   const hit = tokens.find(([tokenText]) => tokenText.trim() === text);
   assert.ok(
     hit,
@@ -110,6 +142,9 @@ async function scopeOf(source: string, text: string): Promise<string> {
 
 suite("TextMate Grammars", () => {
   test("every contributed grammar is present in syntaxes/", () => {
+    const grammarFiles = grammarContributions.map((grammar) =>
+      path.basename(grammar.path),
+    );
     const missing = grammarFiles.filter(
       (file) => !fs.existsSync(path.join(syntaxesDir, file)),
     );
@@ -121,11 +156,12 @@ suite("TextMate Grammars", () => {
     );
   });
 
-  grammarFiles.forEach((file) => {
+  grammarContributions.forEach((contribution) => {
+    const file = path.basename(contribution.path);
     suite(file, () => {
-      test("is valid JSON with a scopeName", () => {
+      test("is valid JSON with the contributed scopeName", () => {
         const grammar = readGrammar(file);
-        assert.strictEqual(typeof grammar.scopeName, "string");
+        assert.strictEqual(grammar.scopeName, contribution.scopeName);
       });
 
       test("every pattern is reachable from the root or an include", () => {
@@ -147,6 +183,34 @@ suite("TextMate Grammars", () => {
   });
 
   suite("tokenization", () => {
+    test("existing theme scopes and grammar injections still match Macaulay2 files", async () => {
+      assert.strictEqual(
+        grammarContributions.find((grammar) => grammar.language === "macaulay2")
+          ?.scopeName,
+        macaulay2Scope,
+      );
+      assert.strictEqual(
+        await scopeOf("plainMacaulayIdentifier", "plainMacaulayIdentifier"),
+        macaulay2Scope,
+      );
+      assert.strictEqual(
+        await scopeOf("testInjectionToken", "testInjectionToken"),
+        injectionScope,
+      );
+    });
+
+    test("Markdown fences still embed Macaulay2", async () => {
+      const source = "```m2\nR = QQ[x]\n```\noutside";
+      assert.strictEqual(
+        await scopeOf(source, "QQ", markdownScope),
+        "entity.name.type.macaulay2",
+      );
+      assert.strictEqual(
+        await scopeOf(source, "outside", markdownScope),
+        markdownScope,
+      );
+    });
+
     test("numbers are highlighted", async () => {
       assert.strictEqual(
         await scopeOf("n = 0x1f", "0x1f"),
@@ -360,6 +424,25 @@ suite("TextMate Grammars", () => {
       );
     });
 
+    test("escaped @ inside a string is valid only in an embedded expression", async () => {
+      const source = [
+        "doc ///",
+        "  Description",
+        "    Text",
+        String.raw`      @"coder\@example.com"@`,
+        "///",
+      ].join("\n");
+
+      assert.strictEqual(
+        await scopeOf(source, "\\@"),
+        "constant.character.escape.simpledoc.macaulay2",
+      );
+      assert.strictEqual(
+        await scopeOf(String.raw`s = "coder\@example.com"`, "\\@"),
+        "invalid.illegal.unrecognized-escape.macaulay2",
+      );
+    });
+
     test("Example bodies are Macaulay2 code", async () => {
       assert.strictEqual(
         await scopeOf(docstring, "QQ"),
@@ -410,6 +493,20 @@ suite("TextMate Grammars", () => {
         await scopeOf(docstring, "*"),
         "punctuation.definition.list.simpledoc.macaulay2",
       );
+    });
+
+    test("menu entry prefixes are scoped with extra spaces before a key", async () => {
+      for (const prefix of ["*", ">"]) {
+        const source = `doc ///\n  Subnodes\n    ${prefix}  matrix\n///`;
+        assert.strictEqual(
+          await scopeOf(source, prefix),
+          "punctuation.definition.list.simpledoc.macaulay2",
+        );
+        assert.strictEqual(
+          await scopeOf(source, "matrix"),
+          "support.function.macaulay2",
+        );
+      }
     });
   });
 });

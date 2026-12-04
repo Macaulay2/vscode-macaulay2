@@ -21,11 +21,7 @@ import {
   language,
   parseLocation,
 } from "./htmlTools.js";
-
-import Prism from "prismjs";
-import macaulay2 from "prismjs-macaulay2";
-
-macaulay2(Prism);
+import { highlightMacaulay2 } from "./macaulay2Highlight.js";
 
 /*
 function dehtml(s) {
@@ -442,12 +438,30 @@ const Shell = function (
       codeStack.push(t);
       obj.postMessage(str);
     } else {
-      // past input / manual code: almost the same but not quite: code not sent, just replaces input
-      // inputSpan.textContent = str;
-      // setCaretAtEndMaybe(inputSpan);
+      // Replace the pending input and keep the browser's undo history when possible.
       inputSpan.focus();
-      document.execCommand("selectAll");
-      document.execCommand("insertText", false, str);
+      document.getSelection().selectAllChildren(inputSpan);
+      const multiline = /[\r\n]/.test(str);
+      let insertedAsHtml = false;
+      if (multiline && !str.includes("\0")) {
+        // Chromium's insertText appends a newline to multiline edits. Inserting
+        // escaped text as HTML keeps the exact text in one native undo entry.
+        const plainText = document.createElement("div");
+        plainText.textContent = str;
+        const escapedText = plainText.innerHTML.replace(/\r/g, "&#13;");
+        insertedAsHtml = document.execCommand("insertHTML", false, escapedText);
+      }
+      if (!insertedAsHtml) {
+        // Use plain text for null characters and when HTML insertion is unavailable.
+        document.execCommand("insertText", false, str);
+      }
+      const inserted = inputSpan.textContent;
+      // Leave the browser's extra newline in place when needed for native undo.
+      // sanitizeInput strips it before the input goes to Macaulay2.
+      if (inserted !== str && !(multiline && inserted === str + "\n")) {
+        inputSpan.textContent = str;
+        setCaretAtEndMaybe(inputSpan);
+      }
       scrollDown(terminal);
     }
     setTimeout(() => {
@@ -702,40 +716,23 @@ const Shell = function (
     seenCompletionLabels.add(item.label);
     return true;
   });
-  const highlightedMacaulay2Text = function (text: string) {
-    const template = document.createElement("template");
-    template.innerHTML = Prism.highlight(
-      text,
-      Prism.languages.macaulay2,
-      "macaulay2",
-    );
-    return template.content;
-  };
-
   const highlightMacaulay2Element = function (el: HTMLElement) {
-    const originalNodes = Array.from(el.childNodes);
-    const hasContinuationIndent = originalNodes.some(
-      (node) =>
-        node instanceof HTMLElement &&
-        node.classList.contains(continuationIndentClass),
-    );
-    const text = el.textContent || "";
-    el.textContent = "";
-    if (!hasContinuationIndent) {
-      el.appendChild(highlightedMacaulay2Text(text));
-      return;
-    }
-
-    originalNodes.forEach((node) => {
+    const markers: { offset: number; node: Node }[] = [];
+    let offset = 0;
+    // Record visual indents by source offset so Prism sees the entire input.
+    for (const node of Array.from(el.childNodes)) {
       if (
         node instanceof HTMLElement &&
         node.classList.contains(continuationIndentClass)
       ) {
-        el.appendChild(node);
+        markers.push({ offset, node });
       } else {
-        el.appendChild(highlightedMacaulay2Text(node.textContent || ""));
+        offset += node.textContent?.length ?? 0;
       }
-    });
+    }
+    el.replaceChildren(
+      highlightMacaulay2(el.textContent || "", el.ownerDocument, markers),
+    );
   };
 
   const highlightMacaulay2CodeElements = function (container: HTMLElement) {
@@ -1003,7 +1000,9 @@ const Shell = function (
     }
 
     if (isStandardSubmittedInput(procInputSpan)) {
-      procInputSpan.appendChild(highlightedMacaulay2Text(clean));
+      procInputSpan.appendChild(
+        highlightMacaulay2(clean, procInputSpan.ownerDocument),
+      );
       pendingStandardEcho += standardEchoText(clean);
       inputSpan.parentElement.insertBefore(
         document.createTextNode("\n"),

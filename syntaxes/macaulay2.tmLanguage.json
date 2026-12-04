@@ -1,12 +1,12 @@
 {
 	"information_for_contributors": [
-		"This file has been converted from https://github.com/Macaulay2/language-macaulay2/blob/master/grammars/macaulay2.tmLanguage.json",
-		"If you want to provide a fix or improvement, please create a pull request against the original repository.",
-		"Once accepted there, we are happy to receive an update request."
+		"Imported from https://github.com/Macaulay2/language-macaulay2/blob/f32ec6f3b93a16c6ebf688e6ad8f709bc992e762/grammars/macaulay2.tmLanguage.json",
+		"VS Code compatibility adjustments are applied by scripts/patch-textmate-grammars.js.",
+		"Run npm run update-grammar to refresh this file."
 	],
 	"version": "https://github.com/Macaulay2/language-macaulay2/commit/f32ec6f3b93a16c6ebf688e6ad8f709bc992e762",
 	"name": "Macaulay2",
-	"scopeName": "source.m2",
+	"scopeName": "source.macaulay2",
 	"patterns": [
 		{
 			"include": "#comments"

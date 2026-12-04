@@ -66,13 +66,13 @@ There is no REPL target setting. To send evaluation to the terminal from a keybi
 
 ## Updating the grammars
 
-The Macaulay2 and SimpleDoc TextMate grammars come from [language-macaulay2](https://github.com/Macaulay2/language-macaulay2), which also provides GitHub's highlighting. Fix or improve them there, then fetch the latest copies from its `master` branch with:
+The Macaulay2 and SimpleDoc TextMate grammars come from [language-macaulay2](https://github.com/Macaulay2/language-macaulay2), which also provides GitHub's highlighting. To refresh both files from one commit on `master`, run:
 
 ```sh
 npm run update-grammar
 ```
 
-Never edit `syntaxes/macaulay2.tmLanguage.json` or `syntaxes/simpledoc.tmLanguage.json` by hand.
+To refresh from a specific commit, run `npm run update-grammar -- <full-commit-sha>`. The command applies the VS Code compatibility changes from `scripts/patch-textmate-grammars.js` and records the upstream commit in `cgmanifest.json`. Submit upstream grammar improvements to `language-macaulay2` and make extension-specific grammar changes in the compatibility script. Set `GITHUB_TOKEN` if GitHub rate-limits the unauthenticated `master` lookup.
 
 ## Regenerating the completions
 

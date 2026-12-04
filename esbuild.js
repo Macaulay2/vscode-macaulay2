@@ -20,6 +20,8 @@ async function build() {
         "client.test": "src/backend/test/client.test.ts",
         "extension.test": "src/backend/test/extension.test.ts",
         "grammar.test": "src/backend/test/grammar.test.ts",
+        "macaulay2Highlight.test":
+          "src/webview/test/macaulay2Highlight.test.ts",
         "outputLayout.test": "src/webview/test/outputLayout.test.ts",
       },
       outdir: "out/test",

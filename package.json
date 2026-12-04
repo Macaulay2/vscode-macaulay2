@@ -69,7 +69,7 @@
 		"grammars": [
 			{
 				"language": "macaulay2",
-				"scopeName": "source.m2",
+				"scopeName": "source.macaulay2",
 				"path": "./syntaxes/macaulay2.tmLanguage.json"
 			},
 			{
@@ -308,9 +308,9 @@
 		"check-webview-assets": "node scripts/check-webview-assets.js",
 		"watch": "node esbuild.js --watch",
 		"clean": "rimraf node_modules out dist package-lock.json",
-		"test": "rimraf out/test && npm run compile && npm run compile-tests && vscode-test",
+		"test": "node --test scripts/update-grammar.test.js && rimraf out/test && npm run compile && npm run compile-tests && vscode-test",
 		"update": "M2 --script generate-symbols.m2",
-		"update-grammar": "vscode-grammar-updater Macaulay2/language-macaulay2 grammars/macaulay2.tmLanguage.json ./syntaxes/macaulay2.tmLanguage.json grammars/simpledoc.tmLanguage.json ./syntaxes/simpledoc.tmLanguage.json",
+		"update-grammar": "node scripts/update-grammar.js",
 		"format": "prettier --write src/*/*.ts"
 	},
 	"devDependencies": {
@@ -330,7 +330,6 @@
 		"rimraf": "^6.0.1",
 		"tslint": "^5.12.1",
 		"typescript": "^5.4.0",
-		"vscode-grammar-updater": "^1.1.0",
 		"vscode-languageclient": "^9.0.1",
 		"vscode-oniguruma": "^2.0.1",
 		"vscode-textmate": "^9.3.2"

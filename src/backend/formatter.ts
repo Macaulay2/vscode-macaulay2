@@ -22,7 +22,7 @@ interface FormattedLine {
   leadingClosers: number;
 }
 
-// Generated from Macaulay2 itself; see generate-grammar.m2.  Already sorted
+// Generated from Macaulay2 itself; see generate-symbols.m2.  Already sorted
 // longest first, which is what makes the greedy match below correct.
 const operatorTokens = spacedOperators;
 

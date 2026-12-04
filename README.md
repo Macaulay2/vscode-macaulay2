@@ -64,19 +64,25 @@ There is no REPL target setting. To send evaluation to the terminal from a keybi
 | `macaulay2.enableLanguageServer` | `true` | Enable the Macaulay2 Language Server. Requires `M2-language-server` to be installed; skipped silently if not found. |
 | `macaulay2.languageServerPath` | `""` | Absolute path to the `M2-language-server` executable for the entire VS Code window. Leave empty to detect it automatically. Use User or Remote settings for machine-local paths. On Windows, a Unix path is launched through the default WSL distribution. |
 
-## Regenerating the grammars
+## Updating the grammars
 
-The syntax highlighting is generated from a running Macaulay2, so it stays in step with the interpreter rather than being maintained by hand. After installing a new Macaulay2, run:
+The Macaulay2 and SimpleDoc TextMate grammars come from [language-macaulay2](https://github.com/Macaulay2/language-macaulay2), which also provides GitHub's highlighting. To refresh both files from one commit on `master`, run:
+
+```sh
+npm run update-grammar
+```
+
+To refresh from a specific commit, run `npm run update-grammar -- <full-commit-sha>`. The command applies the VS Code compatibility changes from `scripts/patch-textmate-grammars.js` and records the upstream commit in `cgmanifest.json`. Submit upstream grammar improvements to `language-macaulay2` and make extension-specific grammar changes in the compatibility script. Set `GITHUB_TOKEN` if GitHub rate-limits the unauthenticated `master` lookup.
+
+## Regenerating the completions
+
+The completions and the formatter's operator list are generated from a running Macaulay2, so they stay in step with the interpreter. After installing a new Macaulay2, run:
 
 ```sh
 npm run update
 ```
 
-That runs `generate-grammar.m2`, which writes `syntaxes/m2-tokens.json` — the builtin symbols, the operator tables read out of the interpreter with `getParsing`, and the SimpleDoc section keywords — and then `scripts/generate-syntax.js`, which expands the `.in` templates.
-
-Edit the `.in` templates, never the generated `.json` files. CI checks that regenerating is a no-op, so a new operator or SimpleDoc keyword in Macaulay2 shows up as a failing build.
-
-The grammars follow the [Macaulay2 language grammar](https://github.com/Macaulay2/M2/wiki/Macaulay2-language-grammar) and [SimpleDoc language grammar](https://github.com/Macaulay2/M2/wiki/SimpleDoc-language-grammar).
+That runs `generate-symbols.m2`, which fills in the templates `src/backend/completionProviders.ts.in` and `src/backend/operators.ts.in`. CI checks that regenerating is a no-op.
 
 ## Acknowledgements 
 

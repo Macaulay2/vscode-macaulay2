@@ -21,8 +21,7 @@ import {
   language,
   parseLocation,
 } from "./htmlTools.js";
-
-// import Prism from "prismjs"; // TODO reinstate
+import { highlightMacaulay2 } from "./macaulay2Highlight.js";
 
 /*
 function dehtml(s) {
@@ -65,22 +64,6 @@ type CompletionItem = {
   kind: string;
 };
 
-type SyntaxToken = {
-  label: string;
-  className: string;
-  priority: number;
-};
-
-type SyntaxPattern = {
-  source: string;
-  className: string;
-};
-
-type SyntaxConfig = {
-  tokens?: SyntaxToken[];
-  patterns?: SyntaxPattern[];
-};
-
 const Shell = function (
   terminal: HTMLElement,
   emit: (type: string, msg?: string) => void, // should be renamed
@@ -88,7 +71,6 @@ const Shell = function (
   iFrame: HTMLFrameElement,
   createInputSpan: boolean,
   completionItems: CompletionItem[] = [],
-  syntax: SyntaxConfig = {},
   focusInputOnLoad = true,
   initialOutputMode: "webapp" | "standard" = "webapp",
 ) {
@@ -456,12 +438,30 @@ const Shell = function (
       codeStack.push(t);
       obj.postMessage(str);
     } else {
-      // past input / manual code: almost the same but not quite: code not sent, just replaces input
-      // inputSpan.textContent = str;
-      // setCaretAtEndMaybe(inputSpan);
+      // Replace the pending input and keep the browser's undo history when possible.
       inputSpan.focus();
-      document.execCommand("selectAll");
-      document.execCommand("insertText", false, str);
+      document.getSelection().selectAllChildren(inputSpan);
+      const multiline = /[\r\n]/.test(str);
+      let insertedAsHtml = false;
+      if (multiline && !str.includes("\0")) {
+        // Chromium's insertText appends a newline to multiline edits. Inserting
+        // escaped text as HTML keeps the exact text in one native undo entry.
+        const plainText = document.createElement("div");
+        plainText.textContent = str;
+        const escapedText = plainText.innerHTML.replace(/\r/g, "&#13;");
+        insertedAsHtml = document.execCommand("insertHTML", false, escapedText);
+      }
+      if (!insertedAsHtml) {
+        // Use plain text for null characters and when HTML insertion is unavailable.
+        document.execCommand("insertText", false, str);
+      }
+      const inserted = inputSpan.textContent;
+      // Leave the browser's extra newline in place when needed for native undo.
+      // sanitizeInput strips it before the input goes to Macaulay2.
+      if (inserted !== str && !(multiline && inserted === str + "\n")) {
+        inputSpan.textContent = str;
+        setCaretAtEndMaybe(inputSpan);
+      }
       scrollDown(terminal);
     }
     setTimeout(() => {
@@ -716,181 +716,23 @@ const Shell = function (
     seenCompletionLabels.add(item.label);
     return true;
   });
-  const macaulay2TokenClasses = new Map<
-    string,
-    { className: string; priority: number }
-  >();
-  const macaulay2TokenClass = function (kind: string) {
-    switch (kind) {
-      case "Class":
-        return { className: "class-name", priority: 3 };
-      case "Function":
-        return { className: "function", priority: 2 };
-      case "Constant":
-        return { className: "constant", priority: 1 };
-      case "Keyword":
-        return { className: "keyword", priority: 4 };
-      default:
-        return null;
-    }
-  };
-
-  if (syntax.tokens && syntax.tokens.length > 0) {
-    syntax.tokens.forEach((token) => {
-      const current = macaulay2TokenClasses.get(token.label);
-      if (!current || token.priority > current.priority) {
-        macaulay2TokenClasses.set(token.label, {
-          className: token.className,
-          priority: token.priority,
-        });
-      }
-    });
-  } else {
-    completionItems.forEach((item) => {
-      const tokenClass = macaulay2TokenClass(item.kind);
-      const current = macaulay2TokenClasses.get(item.label);
-      if (tokenClass && (!current || tokenClass.priority > current.priority))
-        macaulay2TokenClasses.set(item.label, tokenClass);
-    });
-  }
-
-  const macaulay2TokenPatterns = (syntax.patterns || [])
-    .map((pattern) => {
-      try {
-        return {
-          className: pattern.className,
-          regex: new RegExp("^(?:" + pattern.source + ")"),
-        };
-      } catch (err) {
-        console.warn("Could not compile Macaulay2 token pattern", pattern, err);
-        return null;
-      }
-    })
-    .filter((pattern) => pattern !== null) as {
-    className: string;
-    regex: RegExp;
-  }[];
-
-  const macaulay2WordPattern = /^[A-Za-z_]\w*/;
-
-  const appendMacaulay2Token = function (
-    fragment: DocumentFragment,
-    text: string,
-    tokenClass?: string,
-  ) {
-    if (text.length == 0) return;
-    if (!tokenClass) {
-      fragment.appendChild(document.createTextNode(text));
-      return;
-    }
-
-    const span = document.createElement("span");
-    span.className = "token " + tokenClass;
-    span.textContent = text;
-    fragment.appendChild(span);
-  };
-
-  const highlightedMacaulay2Text = function (text: string) {
-    const fragment = document.createDocumentFragment();
-    let i = 0;
-    let plainStart = 0;
-
-    const appendToken = function (end: number, tokenClass: string) {
-      appendMacaulay2Token(fragment, text.substring(plainStart, i));
-      appendMacaulay2Token(fragment, text.substring(i, end), tokenClass);
-      i = end;
-      plainStart = i;
-    };
-
-    while (i < text.length) {
-      if (text.startsWith("///", i)) {
-        const close = text.indexOf("///", i + 3);
-        appendToken(close < 0 ? text.length : close + 3, "string");
-      } else if (text.startsWith("--", i)) {
-        const close = text.indexOf("\n", i + 2);
-        appendToken(close < 0 ? text.length : close, "comment");
-      } else if (text.startsWith("-*", i)) {
-        const close = text.indexOf("*-", i + 2);
-        appendToken(close < 0 ? text.length : close + 2, "comment");
-      } else if (text.startsWith("{*", i)) {
-        const close = text.indexOf("*}", i + 2);
-        appendToken(close < 0 ? text.length : close + 2, "comment");
-      } else if (text[i] == '"') {
-        let end = i + 1;
-        while (end < text.length) {
-          if (text[end] == "\\") {
-            end += 2;
-          } else if (text[end] == '"') {
-            end++;
-            break;
-          } else end++;
-        }
-        appendToken(end, "string");
-      } else {
-        const rest = text.substring(i);
-        const wordMatch = rest.match(macaulay2WordPattern);
-        const patternMatches = macaulay2TokenPatterns
-          .map((pattern) => {
-            const match = rest.match(pattern.regex);
-            return match && match[0].length > 0
-              ? { text: match[0], className: pattern.className }
-              : null;
-          })
-          .filter((match) => match !== null) as {
-          text: string;
-          className: string;
-        }[];
-        const patternMatch = patternMatches.sort(
-          (a, b) => b.text.length - a.text.length,
-        )[0];
-
-        if (wordMatch) {
-          const word = wordMatch[0];
-          const tokenClass = macaulay2TokenClasses.get(word);
-          if (tokenClass) appendToken(i + word.length, tokenClass.className);
-          else i += word.length;
-        } else if (patternMatch) {
-          appendToken(i + patternMatch.text.length, patternMatch.className);
-        } else if (
-          text.startsWith("->", i) ||
-          text.startsWith("=>", i) ||
-          text.startsWith("//", i)
-        )
-          appendToken(i + 2, "operator");
-        else if ("%*/-+\\".indexOf(text[i]) >= 0)
-          appendToken(i + 1, "operator");
-        else i++;
-      }
-    }
-
-    appendMacaulay2Token(fragment, text.substring(plainStart));
-    return fragment;
-  };
-
   const highlightMacaulay2Element = function (el: HTMLElement) {
-    const originalNodes = Array.from(el.childNodes);
-    const hasContinuationIndent = originalNodes.some(
-      (node) =>
-        node instanceof HTMLElement &&
-        node.classList.contains(continuationIndentClass),
-    );
-    const text = el.textContent || "";
-    el.textContent = "";
-    if (!hasContinuationIndent) {
-      el.appendChild(highlightedMacaulay2Text(text));
-      return;
-    }
-
-    originalNodes.forEach((node) => {
+    const markers: { offset: number; node: Node }[] = [];
+    let offset = 0;
+    // Record visual indents by source offset so Prism sees the entire input.
+    for (const node of Array.from(el.childNodes)) {
       if (
         node instanceof HTMLElement &&
         node.classList.contains(continuationIndentClass)
       ) {
-        el.appendChild(node);
+        markers.push({ offset, node });
       } else {
-        el.appendChild(highlightedMacaulay2Text(node.textContent || ""));
+        offset += node.textContent?.length ?? 0;
       }
-    });
+    }
+    el.replaceChildren(
+      highlightMacaulay2(el.textContent || "", el.ownerDocument, markers),
+    );
   };
 
   const highlightMacaulay2CodeElements = function (container: HTMLElement) {
@@ -1158,7 +1000,9 @@ const Shell = function (
     }
 
     if (isStandardSubmittedInput(procInputSpan)) {
-      procInputSpan.appendChild(highlightedMacaulay2Text(clean));
+      procInputSpan.appendChild(
+        highlightMacaulay2(clean, procInputSpan.ownerDocument),
+      );
       pendingStandardEcho += standardEchoText(clean);
       inputSpan.parentElement.insertBefore(
         document.createTextNode("\n"),
@@ -1554,13 +1398,6 @@ const Shell = function (
           if (line.length > 0) cmdHistory.sorted.sortedPush(line);
         });
       }
-      // highlight
-      /*
-      htmlSec.innerHTML = Prism.highlight(
-        htmlSec.textContent,
-        Prism.languages.macaulay2
-      );
-       */
       htmlSec.classList.add("M2PastInput");
       highlightMacaulay2Element(htmlSec);
     } else if (htmlSec.classList.contains("M2Html")) {
@@ -1576,20 +1413,6 @@ const Shell = function (
       highlightMacaulay2CodeElements(htmlSec);
       initializeVectorGraphics(htmlSec);
       linkifyM2FileLocations(htmlSec);
-      // syntax highlighting code
-      /*
-      Array.from(
-        htmlSec.querySelectorAll(
-          "code.language-macaulay2"
-        ) as NodeListOf<HTMLElement>
-      ).forEach(
-        (x) =>
-          (x.innerHTML = Prism.highlight(
-            x.innerText,
-            Prism.languages.macaulay2
-          ))
-      );
-       */
       // auto opening links
       Array.from(
         htmlSec.querySelectorAll("a.auto") as NodeListOf<HTMLAnchorElement>,

@@ -1,0 +1,7 @@
+/* VectorGraphics.css draws black lines, which vanish on dark themes, so
+   follow the output's text colour instead.  :root outranks its svg.M2Svg
+   rule, whichever stylesheet loads last.
+   Drop this once https://github.com/Macaulay2/M2/pull/4856 is merged. */
+:root svg.M2Svg {
+  stroke: currentColor;
+}

@@ -1,12 +1,8 @@
 //
 // Validation for the TextMate grammars in syntaxes/.
 //
-// These grammars are generated (see generate-grammar.m2), and they are also
-// re-parsed at runtime by getWebviewSyntax() in repl.ts to build the webview
-// REPL highlighter.  That second consumer compiles the patterns with the
-// browser's own RegExp engine, so every regex here has to be valid JavaScript
-// as well as valid Oniguruma -- which rules out POSIX classes such as
-// [[:alpha:]], \h, and inline (?x) flags.  Nothing else checks that.
+// The Macaulay2 and SimpleDoc grammars are fetched from language-macaulay2
+// (see "npm run update-grammar").
 //
 
 import * as assert from "assert";
@@ -15,11 +11,6 @@ import * as path from "path";
 
 import * as oniguruma from "vscode-oniguruma";
 import * as textmate from "vscode-textmate";
-
-import {
-  extractWordsFromTextMateMatch,
-  WEBVIEW_SYNTAX_REPOSITORY_KEYS,
-} from "../repl";
 
 const projectRoot = path.resolve(__dirname, "..", "..");
 const syntaxesDir = path.join(projectRoot, "syntaxes");
@@ -35,44 +26,14 @@ interface TextMatePattern {
   [key: string]: unknown;
 }
 
-const regexKeys = ["match", "begin", "end", "while"] as const;
-
 function readGrammar(file: string): TextMatePattern {
   return JSON.parse(fs.readFileSync(path.join(syntaxesDir, file), "utf8"));
-}
-
-/** Every regex in the grammar, paired with a path describing where it lives. */
-function collectRegexes(node: unknown, where: string): [string, string][] {
-  const found: [string, string][] = [];
-
-  if (Array.isArray(node)) {
-    node.forEach((child, index) =>
-      found.push(...collectRegexes(child, `${where}[${index}]`)),
-    );
-    return found;
-  }
-
-  if (node === null || typeof node !== "object") return found;
-
-  for (const [key, value] of Object.entries(node)) {
-    if (
-      (regexKeys as readonly string[]).includes(key) &&
-      typeof value === "string"
-    ) {
-      found.push([value, `${where}.${key}`]);
-    } else {
-      found.push(...collectRegexes(value, `${where}.${key}`));
-    }
-  }
-
-  return found;
 }
 
 //
 // Taken from the manifest rather than by globbing syntaxes/, so that a grammar
 // added to the extension without being validated here fails a test rather than
-// quietly going unchecked.  It also keeps the templates and m2-tokens.json,
-// which live in the same directory but are not grammars, out of the list.
+// quietly going unchecked.
 //
 const grammarFiles: string[] = JSON.parse(
   fs.readFileSync(path.join(projectRoot, "package.json"), "utf8"),
@@ -86,7 +47,7 @@ const grammarFiles: string[] = JSON.parse(
 // leftmost-first alternation, none of which are visible by reading the JSON.
 //
 const scopeNames: { [scope: string]: string } = {
-  "source.macaulay2": "macaulay2.tmLanguage.json",
+  "source.m2": "macaulay2.tmLanguage.json",
   "text.macaulay2.simpledoc": "simpledoc.tmLanguage.json",
 };
 
@@ -116,8 +77,8 @@ async function tokenize(source: string): Promise<[string, string][]> {
     });
   }
 
-  const grammar = await registry.loadGrammar("source.macaulay2");
-  if (!grammar) throw new Error("could not load source.macaulay2");
+  const grammar = await registry.loadGrammar("source.m2");
+  if (!grammar) throw new Error("could not load source.m2");
 
   const tokens: [string, string][] = [];
   let ruleStack = textmate.INITIAL;
@@ -167,35 +128,6 @@ suite("TextMate Grammars", () => {
         assert.strictEqual(typeof grammar.scopeName, "string");
       });
 
-      test("every pattern compiles as a JavaScript RegExp", () => {
-        const grammar = readGrammar(file);
-        const failures: string[] = [];
-
-        collectRegexes(grammar, file).forEach(([source, where]) => {
-          try {
-            new RegExp(source);
-          } catch (err) {
-            failures.push(`${where}: ${source} -- ${(err as Error).message}`);
-          }
-        });
-
-        assert.deepStrictEqual(
-          failures,
-          [],
-          `patterns that do not compile:\n${failures.join("\n")}`,
-        );
-      });
-
-      test("has no unsubstituted generator placeholders", () => {
-        const raw = fs.readFileSync(path.join(syntaxesDir, file), "utf8");
-        const leftover = raw.match(/@[A-Z0-9_]+@/g);
-        assert.strictEqual(
-          leftover,
-          null,
-          `run "npm run update"; leftover placeholders: ${leftover?.join(", ")}`,
-        );
-      });
-
       test("every pattern is reachable from the root or an include", () => {
         const grammar = readGrammar(file);
         const repository = grammar.repository ?? {};
@@ -211,124 +143,6 @@ suite("TextMate Grammars", () => {
           `repository entries nothing includes: ${unreferenced.join(", ")}`,
         );
       });
-    });
-  });
-
-  //
-  // getWebviewSyntax() in repl.ts only understands two shapes: a word list
-  // whose match ends in \b(a|b|c)\b with no inner parentheses, or a raw regex
-  // it hands to the browser.  Word patterns that lose that tail shape silently
-  // degrade the webview from per-word highlighting to one giant alternation,
-  // so pin the shape here rather than discovering it in the REPL.
-  //
-  suite("webview highlighter contract", () => {
-    const grammar = readGrammar("macaulay2.tmLanguage.json");
-
-    test("every repository entry the webview reads still exists", () => {
-      // getWebviewSyntax looks these up by name at runtime and silently
-      // returns nothing if one is renamed.
-      WEBVIEW_SYNTAX_REPOSITORY_KEYS.forEach((key) =>
-        assert.ok(
-          grammar.repository?.[key]?.patterns,
-          `repository.${key}.patterns is missing`,
-        ),
-      );
-    });
-
-    test("operator and number patterns compile in the browser", () => {
-      // These do not have the \\b(a|b|c)\\b word shape, so the webview hands
-      // them to the browser's RegExp as raw source.
-      const raw: string[] = [];
-
-      WEBVIEW_SYNTAX_REPOSITORY_KEYS.forEach((key) => {
-        (grammar.repository?.[key]?.patterns ?? []).forEach((pattern) => {
-          if (!pattern.match) return;
-          if (extractWordsFromTextMateMatch(pattern.match)) return;
-          raw.push(pattern.match);
-          new RegExp(pattern.match);
-        });
-      });
-
-      assert.ok(raw.length > 0, "expected some raw operator/number patterns");
-    });
-
-    test("the four word lists are still extractable", () => {
-      const wordListSizes: { [name: string]: number } = {};
-
-      [
-        grammar.repository?.keywords?.patterns,
-        grammar.repository?.support?.patterns,
-      ].forEach((group) => {
-        (group ?? []).forEach((pattern) => {
-          if (!pattern.name || !pattern.match) return;
-          const words = extractWordsFromTextMateMatch(pattern.match);
-          if (words) wordListSizes[pattern.name] = words.length;
-        });
-      });
-
-      const names = Object.keys(wordListSizes).sort();
-      assert.deepStrictEqual(names, [
-        "constant.language.macaulay2",
-        "entity.name.type.macaulay2",
-        "keyword.control.macaulay2",
-        "support.function.macaulay2",
-      ]);
-
-      // Style.m2 refuses to generate fewer than 1500 symbols overall, so these
-      // lists should be large; a collapsed one means the generator misfired.
-      names.forEach((name) =>
-        assert.ok(
-          wordListSizes[name] > 20,
-          `${name} only produced ${wordListSizes[name]} words`,
-        ),
-      );
-    });
-  });
-
-  suite("generated files are in sync with their templates", () => {
-    test("re-rendering the templates reproduces what is committed", async () => {
-      // Pure JavaScript over the checked-in m2-tokens.json, so this runs
-      // without Macaulay2 and catches a grammar edited in the .json instead of
-      // the .in, or a generator that was never re-run.
-      // Loaded through a computed path so esbuild leaves it as a runtime
-      // require: bundling it would rebase its __dirname into out/.
-      const generatorPath = path.join(
-        projectRoot,
-        "scripts",
-        "generate-syntax.js",
-      );
-      const { render, readTokens, format, generatedElsewhere } = require(
-        generatorPath,
-      );
-
-      const rendered: { [file: string]: string } = await render(readTokens());
-
-      for (const [outfile, contents] of Object.entries(rendered)) {
-        const committed = fs.readFileSync(
-          path.join(projectRoot, outfile),
-          "utf8",
-        );
-        assert.strictEqual(
-          contents,
-          committed,
-          `${outfile} does not match its template; run "npm run update"`,
-        );
-      }
-
-      // The files Macaulay2 writes directly are not re-rendered here, but they
-      // should still be formatted, or "npm run format" would change them and
-      // the up-to-date check in CI would see drift.
-      for (const outfile of generatedElsewhere as string[]) {
-        const committed = fs.readFileSync(
-          path.join(projectRoot, outfile),
-          "utf8",
-        );
-        assert.strictEqual(
-          await format(outfile, committed),
-          committed,
-          `${outfile} is not formatted; run "npm run update"`,
-        );
-      }
     });
   });
 

@@ -34,7 +34,7 @@
 	  "contentName": "meta.embedded.block.macaulay2",
 	  "patterns": [
 	    {
-	      "include": "source.macaulay2"
+	      "include": "source.m2"
 	    }
 	  ]
 	}

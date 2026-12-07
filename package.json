@@ -69,7 +69,7 @@
 		"grammars": [
 			{
 				"language": "macaulay2",
-				"scopeName": "source.macaulay2",
+				"scopeName": "source.m2",
 				"path": "./syntaxes/macaulay2.tmLanguage.json"
 			},
 			{
@@ -309,12 +309,14 @@
 		"watch": "node esbuild.js --watch",
 		"clean": "rimraf node_modules out dist package-lock.json",
 		"test": "rimraf out/test && npm run compile && npm run compile-tests && vscode-test",
-		"update": "M2 --script generate-grammar.m2 && node scripts/generate-syntax.js",
+		"update": "M2 --script generate-symbols.m2",
+		"update-grammar": "vscode-grammar-updater Macaulay2/language-macaulay2 grammars/macaulay2.tmLanguage.json ./syntaxes/macaulay2.tmLanguage.json grammars/simpledoc.tmLanguage.json ./syntaxes/simpledoc.tmLanguage.json",
 		"format": "prettier --write src/*/*.ts"
 	},
 	"devDependencies": {
 		"@types/mocha": "^2.2.48",
 		"@types/node": "^10.12.21",
+		"@types/prismjs": "^1.26.6",
 		"@types/vscode": "^1.100.0",
 		"@vscode/test-cli": "^0.0.10",
 		"@vscode/test-electron": "^2.5.2",
@@ -323,9 +325,12 @@
 		"highlightjs-macaulay2": "^0.4.2",
 		"katex": "^0.16.47",
 		"prettier": "^3.5.3",
+		"prismjs": "^1.30.0",
+		"prismjs-macaulay2": "^0.2.0",
 		"rimraf": "^6.0.1",
 		"tslint": "^5.12.1",
 		"typescript": "^5.4.0",
+		"vscode-grammar-updater": "^1.1.0",
 		"vscode-languageclient": "^9.0.1",
 		"vscode-oniguruma": "^2.0.1",
 		"vscode-textmate": "^9.3.2"

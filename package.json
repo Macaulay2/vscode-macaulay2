@@ -102,6 +102,16 @@
 				"configuration": "./language-configuration.json"
 			}
 		],
+		"notebookRenderer": [
+			{
+				"id": "macaulay2.notebookRenderer",
+				"displayName": "Macaulay2 Notebook Renderer",
+				"entrypoint": {
+					"extends": "vscode.builtin-renderer",
+					"path": "./media/notebookRenderer.js"
+				}
+			}
+		],
 		"configuration": {
 			"title": "Macaulay2",
 			"properties": {
@@ -318,6 +328,7 @@
 		"@types/node": "^10.12.21",
 		"@types/prismjs": "^1.26.6",
 		"@types/vscode": "^1.100.0",
+		"@types/vscode-notebook-renderer": "^1.72.4",
 		"@vscode/test-cli": "^0.0.10",
 		"@vscode/test-electron": "^2.5.2",
 		"esbuild": "^0.28.1",

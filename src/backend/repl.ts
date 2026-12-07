@@ -852,6 +852,10 @@ function getWebviewContent(
     vscode.Uri.joinPath(extensionUri, "media", "minimal.css"),
   );
   html = html.replace("${cssUri}", cssUri.toString());
+  const VGCssUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "media", "VectorGraphics.css"),
+  );
+  html = html.replace("${VGCssUri}", VGCssUri.toString());
   const katexCssUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, "media", "katex", "katex.min.css"),
   );

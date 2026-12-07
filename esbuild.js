@@ -20,6 +20,7 @@ async function build() {
         "client.test": "src/backend/test/client.test.ts",
         "extension.test": "src/backend/test/extension.test.ts",
         "grammar.test": "src/backend/test/grammar.test.ts",
+        "notebookRenderer.test": "src/webview/test/notebookRenderer.test.ts",
         "outputLayout.test": "src/webview/test/outputLayout.test.ts",
       },
       outdir: "out/test",
@@ -59,8 +60,11 @@ async function build() {
 
   const webviewCtx = await esbuild.context({
     ...baseConfig,
-    entryPoints: ["src/webview/main.ts"],
-    outfile: "media/main.js",
+    entryPoints: {
+      main: "src/webview/main.ts",
+      notebookRenderer: "src/webview/notebookRenderer.ts",
+    },
+    outdir: "media",
     platform: "browser",
     format: "esm",
   });

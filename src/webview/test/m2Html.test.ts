@@ -63,6 +63,29 @@ suite("Macaulay2 HTML", function () {
     );
   });
 
+  test("turns the Jupyter kernel's show into links", function () {
+    const container = render(
+      '<p><script>window.open("https://www.macaulay2.com/doc/x.html")</script></p>' +
+        '<p><script>window.open("/files/show_files/note.txt")</script></p>' +
+        '<script>window.open("javascript:alert(1)")</script>' +
+        "<script>alert(2)</script>",
+    );
+    assert.strictEqual(container.querySelector("script"), null);
+    assert.deepStrictEqual(
+      Array.from(container.querySelectorAll("a")).map((a) => [
+        a.getAttribute("href"),
+        a.textContent,
+      ]),
+      [
+        [
+          "https://www.macaulay2.com/doc/x.html",
+          "https://www.macaulay2.com/doc/x.html",
+        ],
+        ["show_files/note.txt", "show_files/note.txt"],
+      ],
+    );
+  });
+
   test("highlights Macaulay2 code only", function () {
     const container = render(
       '<code>R = QQ[x]</code><code data-language="Python">R = 1</code>',

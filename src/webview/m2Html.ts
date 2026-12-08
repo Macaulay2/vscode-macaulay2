@@ -223,10 +223,27 @@ const sanitizeHtmlElement = function (el: Element) {
     }
   });
 };
+// The Jupyter kernel's show prints a script that opens the page, with files
+// under JupyterLab's /files/ route, i.e. relative to the kernel's directory.
+// Notebooks redraw their outputs, so make it a link to follow instead.
+const windowOpenLink = function (el: Element) {
+  if (el.tagName.toLowerCase() != "script") return;
+  const match = (el.textContent || "").match(
+    /^\s*window\.open\("([^"\\]*)"\)\s*;?\s*$/,
+  );
+  if (!match || isDangerousUrl(match[1])) return;
+  const url = match[1].replace(/^\/files\//, "");
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.textContent = url;
+  return link;
+};
 const sanitizeHtmlTree = function (root: ParentNode) {
   Array.from(root.children).forEach((el) => {
     if (blockedHtmlElementNames.has(el.tagName.toLowerCase())) {
-      el.remove();
+      const link = windowOpenLink(el);
+      if (link) el.replaceWith(link);
+      else el.remove();
       return;
     }
     sanitizeHtmlElement(el);

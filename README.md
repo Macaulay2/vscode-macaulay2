@@ -26,9 +26,13 @@ Use `F12` or run **Macaulay2: Start M2 REPL** from the Command Palette to start 
 - Terminal-backed evaluation in a standard VS Code terminal through a separate command/keybinding.
 - Automatic `M2` executable detection on macOS and Windows, including WSL installs on Windows, with a manual override when needed.
 - Language server support via `M2-language-server` for additional editor features when installed, found automatically or pointed at with a setting.
+- Macaulay2 output in Jupyter notebooks displayed as in the REPL, with typeset math and interactive graphics.
 
 ![Syntax highlighting](https://user-images.githubusercontent.com/186528/54696704-990e3480-4b2c-11e9-9376-3106aa64d618.png)
 
+## Jupyter notebooks
+
+Output from the [Macaulay2 Jupyter kernel](https://github.com/Macaulay2/Macaulay2-Jupyter-Kernel) is displayed the way the REPL displays it, with typeset math and interactive `VectorGraphics` pictures. To use it, install the kernel and VS Code's [Jupyter extension](https://marketplace.visualstudio.com/items?itemName=ms-toolsai.jupyter), then open a notebook and choose **Macaulay2** from **Select Kernel** → **Jupyter Kernel…**.
 
 ## Commands
 

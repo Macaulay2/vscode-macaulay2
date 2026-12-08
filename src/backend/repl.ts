@@ -367,6 +367,28 @@ function getMacaulay2SourceSearchRoots(
   return Array.from(roots).filter(Boolean);
 }
 
+// What it takes to open the file locations in the output of an M2 started in
+// workingDir.  Without a resolution, as for a Jupyter kernel that may run
+// some other M2, assume a local one.
+function getM2PathResolutionContext(
+  resolution: M2ExecutableResolution | undefined,
+  workingDir: string,
+): M2PathResolutionContext {
+  if (!resolution)
+    return { workingDir, fileSystem: { kind: "local" }, sourceSearchRoots: [] };
+  const fileSystem = getM2ProcessFileSystem(resolution);
+  const m2WorkingDir = getM2ProcessWorkingDir(resolution, workingDir);
+  return {
+    workingDir: m2WorkingDir,
+    fileSystem,
+    sourceSearchRoots: getMacaulay2SourceSearchRoots(
+      resolution,
+      m2WorkingDir,
+      fileSystem,
+    ),
+  };
+}
+
 function normalizeM2Input(text: string): string {
   // TODO: remove this ... (make sure stuff copied from editor has \n) and fix ctrl-C
   // Filter out empty lines and send to terminal
@@ -472,13 +494,11 @@ function startM2() {
   proc = child;
   console.log("M2 process started (pid=", child.pid, ")");
 
-  procWorkingDir = getM2ProcessWorkingDir(resolution, workingDir);
-  procFileSystem = getM2ProcessFileSystem(resolution);
-  procSourceSearchRoots = getMacaulay2SourceSearchRoots(
-    resolution,
-    procWorkingDir,
-    procFileSystem,
-  );
+  ({
+    workingDir: procWorkingDir,
+    fileSystem: procFileSystem,
+    sourceSearchRoots: procSourceSearchRoots,
+  } = getM2PathResolutionContext(resolution, workingDir));
 
   child.stdout.on("data", (data) => {
     if (g_panel)
@@ -678,13 +698,11 @@ function startM2Terminal(preserveFocus: boolean): vscode.Terminal | undefined {
     workingDir,
     getM2LaunchArgs(),
   );
-  terminalWorkingDir = getM2ProcessWorkingDir(resolution, workingDir);
-  terminalFileSystem = getM2ProcessFileSystem(resolution);
-  terminalSourceSearchRoots = getMacaulay2SourceSearchRoots(
-    resolution,
-    terminalWorkingDir,
-    terminalFileSystem,
-  );
+  ({
+    workingDir: terminalWorkingDir,
+    fileSystem: terminalFileSystem,
+    sourceSearchRoots: terminalSourceSearchRoots,
+  } = getM2PathResolutionContext(resolution, workingDir));
   g_terminal = vscode.window.createTerminal({
     name: "Macaulay2",
     shellPath: launch.executablePath,
@@ -1943,6 +1961,7 @@ async function openM2OutputFileTarget(
   }
 
   const { path: relPath, start, end } = parseVSCodeFragment(target);
+
   let selection;
   if (start && end) {
     selection = new vscode.Range(
@@ -1973,6 +1992,42 @@ async function openM2OutputFileTarget(
     selection,
     viewColumn: vscode.ViewColumn.One,
   });
+}
+
+function reportOutputLinkError(error: any) {
+  console.error("Failed to open Macaulay2 output link:", error);
+  vscode.window.showErrorMessage(
+    `Failed to open Macaulay2 output link: ${
+      error instanceof Error ? error.message : String(error)
+    }`,
+  );
+}
+
+// Links clicked in Macaulay2 notebook outputs.  The Jupyter kernel runs M2 in
+// the notebook's directory, so source locations are relative to that.
+export function openNotebookOutputLink(
+  type: "open" | "openHelp",
+  target: string,
+  workingDir: string,
+) {
+  if (type === "openHelp") {
+    // as from show, which puts local pages in the kernel's directory
+    const url =
+      !path.isAbsolute(target) && !isAbsoluteUri(target)
+        ? path.resolve(workingDir, target)
+        : target;
+    return openHelpUrl(url).catch(reportHelpOpenError);
+  }
+  // The kernel may run some other M2, so don't complain if ours is missing.
+  const resolution = resolveM2Executable(
+    vscode.workspace
+      .getConfiguration("macaulay2")
+      .get<string>("executablePath"),
+  );
+  return openM2OutputFileTarget(
+    target,
+    getM2PathResolutionContext(resolution, workingDir),
+  ).catch(reportOutputLinkError);
 }
 
 function interruptM2() {
@@ -2012,7 +2067,7 @@ function interruptM2() {
   }
 }
 
-function getWebviewMessageString(
+export function getWebviewMessageString(
   message: { data?: unknown },
   maxLength = 1024 * 1024,
 ): string | undefined {
@@ -2070,14 +2125,7 @@ function handleWebviewMessage(message: any) {
         workingDir: procWorkingDir,
         fileSystem: procFileSystem,
         sourceSearchRoots: procSourceSearchRoots,
-      }).catch((error) => {
-        console.error("Failed to open Macaulay2 output link:", error);
-        vscode.window.showErrorMessage(
-          `Failed to open Macaulay2 output link: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      });
+      }).catch(reportOutputLinkError);
       break;
     }
     case "openHelp": {

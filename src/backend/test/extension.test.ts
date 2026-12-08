@@ -8,6 +8,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import * as vscode from "vscode";
 
 import { spawnSync } from "child_process";
 
@@ -41,9 +42,15 @@ import {
   getM2StartupPatch,
   getM2TerminalProcessArgs,
   getM2WebviewProcessArgs,
+  openNotebookOutputLink,
   shouldCloseWebviewOnM2Input,
 } from "../repl";
 import { formatMacaulay2Text } from "../formatter";
+import {
+  handleRendererMessage,
+  isMacaulay2Notebook,
+  kernelDir,
+} from "../notebook";
 import { spacedOperators } from "../operators";
 import {
   createLanguageServerController,
@@ -351,6 +358,166 @@ suite("Macaulay2 Formatter", function () {
     assert.equal(formatMacaulay2Text("x=1\n\n  \n"), "x = 1\n");
     assert.equal(formatMacaulay2Text("\n\n"), "");
   });
+});
+
+suite("Macaulay2 Notebooks", function () {
+  const notebook = (
+    metadata: { [key: string]: any },
+    cells: [vscode.NotebookCellKind, string][] = [],
+  ) => ({
+    uri: vscode.Uri.file("/work/locate.ipynb"),
+    metadata,
+    getCells: () =>
+      cells.map(([kind, languageId]) => ({ kind, document: { languageId } })),
+  });
+  const { Code, Markup } = vscode.NotebookCellKind;
+
+  test("recognizes notebooks with Macaulay2 code cells", function () {
+    assert.ok(isMacaulay2Notebook(notebook({}, [[Code, "macaulay2"]])));
+    assert.ok(!isMacaulay2Notebook(notebook({}, [[Code, "python"]])));
+    assert.ok(!isMacaulay2Notebook(notebook({}, [[Markup, "macaulay2"]])));
+  });
+
+  test("falls back on the notebook's kernel metadata", function () {
+    assert.ok(
+      isMacaulay2Notebook(
+        notebook({ metadata: { kernelspec: { language: "Macaulay2" } } }),
+      ),
+    );
+    assert.ok(
+      isMacaulay2Notebook(
+        notebook({ metadata: { language_info: { name: "Macaulay2" } } }),
+      ),
+    );
+    assert.ok(
+      !isMacaulay2Notebook(
+        notebook({
+          metadata: {
+            kernelspec: { language: "python" },
+            language_info: { name: "python" },
+          },
+        }),
+      ),
+    );
+    assert.ok(!isMacaulay2Notebook(notebook({})));
+  });
+
+  test("answers the renderer and opens its links", function () {
+    const m2Notebook = notebook({}, [[Code, "macaulay2"]]);
+    const replies: object[] = [];
+    const opened: unknown[][] = [];
+    const receive = (message: unknown) =>
+      handleRendererMessage(
+        message,
+        m2Notebook,
+        (reply) => replies.push(reply),
+        async (...args) => void opened.push(args),
+      );
+
+    receive({ type: "isMacaulay2", requestId: 3 });
+    assert.deepStrictEqual(replies, [
+      { type: "isMacaulay2", requestId: 3, value: true },
+    ]);
+
+    receive({ type: "open", data: "foo.m2#3:4" });
+    receive({ type: "openHelp", data: "file:///doc/index.html" });
+    assert.deepStrictEqual(opened, [
+      ["open", "foo.m2#3:4", kernelDir(m2Notebook)],
+      ["openHelp", "file:///doc/index.html", kernelDir(m2Notebook)],
+    ]);
+  });
+
+  test("ignores renderer links the REPL would ignore", function () {
+    const opened: unknown[] = [];
+    for (const message of [
+      undefined,
+      { type: "open" },
+      { type: "open", data: 42 },
+      { type: "open", data: "foo\0.m2" },
+      { type: "open", data: "x".repeat(8193) },
+      { type: "openHelp", data: "y".repeat(8193) },
+      { type: "openFile", data: "foo.m2" },
+    ])
+      handleRendererMessage(
+        message,
+        notebook({}),
+        () => assert.fail("unexpected reply"),
+        async (...args) => void opened.push(args),
+      );
+    assert.deepStrictEqual(opened, []);
+  });
+
+  test("finds the directory the kernel runs in", function () {
+    assert.strictEqual(
+      kernelDir({ uri: vscode.Uri.file("/work/notes/locate.ipynb") }),
+      path.dirname(vscode.Uri.file("/work/notes/locate.ipynb").fsPath),
+    );
+    // M2 gives locations relative to it, e.g. "opt/homebrew/..." from "/"
+    assert.strictEqual(
+      kernelDir({ uri: vscode.Uri.parse("untitled:Untitled-1.ipynb") }),
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+    );
+  });
+
+  // Runs a test in a new directory holding the given files
+  const withFiles = async function (
+    files: { [name: string]: string },
+    test: (directory: string) => Promise<void>,
+  ) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "m2-notebook-"));
+    try {
+      for (const [name, contents] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(directory, name)), {
+          recursive: true,
+        });
+        fs.writeFileSync(path.join(directory, name), contents);
+      }
+      await test(directory);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  };
+
+  const source = { "source.m2": "x = 1\ny = 2\nz = 3\n" };
+
+  // Checks that the editor shows a file at a line, then closes it
+  const assertEditorAt = async function (file: string, line: number) {
+    const editor = vscode.window.activeTextEditor;
+    assert.ok(editor);
+    assert.strictEqual(
+      fs.realpathSync(editor.document.uri.fsPath),
+      fs.realpathSync(file),
+    );
+    assert.strictEqual(editor.selection.start.line, line);
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+  };
+
+  test("opens source locations relative to the kernel's directory", async function () {
+    // as from locate, when the kernel runs in "/"
+    await withFiles(source, async (directory) => {
+      await openNotebookOutputLink("open", "source.m2#3:1-3:6", directory);
+      await assertEditorAt(path.join(directory, "source.m2"), 2);
+    });
+  });
+
+  test("opens help pages relative to the kernel's directory", async function () {
+    // as from show, which copies local pages to the kernel's show_files
+    const page = { "show_files/page.html": "<title>Shown Page</title>" };
+    await withFiles(page, async (directory) => {
+      await openNotebookOutputLink("openHelp", "show_files/page.html", directory);
+      // the help panel's tab shows up a moment after the panel is made
+      let tab: vscode.Tab | undefined;
+      for (let i = 0; i < 50 && !tab; i++) {
+        tab = vscode.window.tabGroups.all
+          .flatMap((group) => group.tabs)
+          .find((tab) => tab.label === "Shown Page");
+        if (!tab) await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      assert.ok(tab);
+      await vscode.window.tabGroups.close(tab);
+    });
+  });
+
 });
 
 suite("Executable Switcher", function () {

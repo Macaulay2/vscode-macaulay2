@@ -10,7 +10,6 @@ const requiredAssets = [
   "media/VectorGraphics.js",
   "media/minimal.css",
   "media/m2Html.css",
-  "media/notebook.css",
   "media/katex/katex.min.css",
   "media/iosevka-fixed-extended.woff2",
   "media/iosevka-fixed-extendedmedium.woff2",

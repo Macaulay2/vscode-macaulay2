@@ -1,0 +1,44 @@
+/* Styles for what m2Html.js shows, shared by the REPL and notebooks.  The
+   REPL sets the --m2-* colours for its colour themes.  Notebooks don't, so
+   they follow VS Code's theme, as the REPL's "vscode" theme does. */
+
+/* VectorGraphics.css draws black lines, which vanish on dark themes.  :root
+   outranks its svg.M2Svg rule, whichever stylesheet loads last.
+   Notebooks can drop the currentColor once
+   https://github.com/Macaulay2/M2/pull/4856 is merged. */
+:root svg.M2Svg {
+  stroke: var(--m2-svg-stroke, currentColor);
+}
+
+.KatexError,
+.katex-error {
+  color: var(--m2-error-foreground, var(--vscode-errorForeground, #f48771));
+}
+
+.token.comment {
+  color: var(--m2-token-comment, var(--vscode-editorCodeLens-foreground, #999999));
+}
+
+.token.boolean,
+.token.constant,
+.token.number {
+  color: var(--m2-token-constant, var(--vscode-symbolIcon-constantForeground, #4fc1ff));
+}
+
+.token.net,
+.token.string {
+  color: var(--m2-token-string, var(--vscode-symbolIcon-stringForeground, #ce9178));
+}
+
+.token.keyword,
+.token.operator {
+  color: var(--m2-token-keyword, var(--vscode-symbolIcon-keywordForeground, #c586c0));
+}
+
+.token.function {
+  color: var(--m2-token-function, var(--vscode-symbolIcon-functionForeground, #dcdcaa));
+}
+
+.token.class-name {
+  color: var(--m2-token-class, var(--vscode-symbolIcon-classForeground, #4ec9b0));
+}

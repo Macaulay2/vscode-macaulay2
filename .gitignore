@@ -4,6 +4,7 @@ media/*
 !media/VectorGraphics.css
 !media/VectorGraphics.js
 !media/minimal.css
+!media/m2Html.css
 !media/notebook.css
 !media/webview.html
 !media/iosevka-fixed-extended.woff2

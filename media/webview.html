@@ -6,10 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Macaulay2 Output</title>
     <link rel="stylesheet" href="${katexCssUri}">
-    <script defer nonce="${nonce}" src="${katexJsUri}"></script>
-    <script defer nonce="${nonce}" src="${katexAutoRenderUri}"></script>
     <link rel="stylesheet" href="${cssUri}">
     <link rel="stylesheet" href="${VGCssUri}">
+    <link rel="stylesheet" href="${m2HtmlCssUri}">
     <style>
       :root {
         --m2-background: #ffffff;
@@ -376,10 +375,6 @@
         color: var(--m2-foreground);
       }
 
-      svg.M2Svg {
-        stroke: var(--m2-svg-stroke);
-      }
-
       code {
         background-color: var(--m2-code-background);
         box-shadow: 1px 1px 2px 0 var(--m2-code-shadow);
@@ -416,7 +411,6 @@
         color: var(--m2-menu-foreground);
       }
 
-      .KatexError,
       .error-marker:after {
         color: var(--m2-error-foreground);
       }
@@ -427,37 +421,6 @@
 
       .caret-marker:after {
         color: var(--m2-caret-marker-foreground);
-      }
-
-      .token.comment {
-        color: var(--m2-token-comment);
-      }
-
-      .token.boolean,
-      .token.constant,
-      .token.number {
-        color: var(--m2-token-constant);
-      }
-
-      .token.net,
-      .token.string {
-        color: var(--m2-token-string);
-      }
-
-      .token.keyword {
-        color: var(--m2-token-keyword);
-      }
-
-      .token.operator {
-        color: var(--m2-token-keyword);
-      }
-
-      .token.function {
-        color: var(--m2-token-function);
-      }
-
-      .token.class-name {
-        color: var(--m2-token-class);
       }
 
       .M2Error,

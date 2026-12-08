@@ -856,24 +856,14 @@ function getWebviewContent(
     vscode.Uri.joinPath(extensionUri, "media", "VectorGraphics.css"),
   );
   html = html.replace("${VGCssUri}", VGCssUri.toString());
+  const m2HtmlCssUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "media", "m2Html.css"),
+  );
+  html = html.replace("${m2HtmlCssUri}", m2HtmlCssUri.toString());
   const katexCssUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, "media", "katex", "katex.min.css"),
   );
   html = html.replace("${katexCssUri}", katexCssUri.toString());
-  const katexJsUri = webview.asWebviewUri(
-    vscode.Uri.joinPath(extensionUri, "media", "katex", "katex.min.js"),
-  );
-  html = html.replace("${katexJsUri}", katexJsUri.toString());
-  const katexAutoRenderUri = webview.asWebviewUri(
-    vscode.Uri.joinPath(
-      extensionUri,
-      "media",
-      "katex",
-      "contrib",
-      "auto-render.min.js",
-    ),
-  );
-  html = html.replace("${katexAutoRenderUri}", katexAutoRenderUri.toString());
   html = html.replace(/\$\{nonce\}/g, nonce);
   html = html.replace("${cspMeta}", getWebviewCspMeta(webview, nonce));
   const completionItemsJson = JSON.stringify(completionItems).replace(

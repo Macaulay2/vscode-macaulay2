@@ -20,8 +20,10 @@ async function build() {
         "client.test": "src/backend/test/client.test.ts",
         "extension.test": "src/backend/test/extension.test.ts",
         "grammar.test": "src/backend/test/grammar.test.ts",
+        "m2Html.test": "src/webview/test/m2Html.test.ts",
         "notebookRenderer.test": "src/webview/test/notebookRenderer.test.ts",
         "outputLayout.test": "src/webview/test/outputLayout.test.ts",
+        "shellEmulator.test": "src/webview/test/shellEmulator.test.ts",
       },
       outdir: "out/test",
       platform: "node",
@@ -33,6 +35,8 @@ async function build() {
         "vscode",
         "vscode-textmate",
         "vscode-oniguruma",
+        // jsdom reads its own files at runtime, so it can't be bundled either.
+        "jsdom",
         // The test server resolves its own JSON-RPC module in a child process.
         "vscode-jsonrpc/package.json",
       ],
@@ -62,11 +66,16 @@ async function build() {
     ...baseConfig,
     entryPoints: {
       main: "src/webview/main.ts",
+      // shared by the REPL and notebooks, which load it once a Macaulay2
+      // output shows up
+      m2Html: "src/webview/m2Html.ts",
       notebookRenderer: "src/webview/notebookRenderer.ts",
     },
     outdir: "media",
     platform: "browser",
     format: "esm",
+    // so that main.js loads m2Html.js rather than bundling a copy of it
+    external: ["./m2Html.js"],
   });
 
   copyKatex();
@@ -86,14 +95,11 @@ async function build() {
 function copyKatex() {
   const katexDist = path.join("node_modules", "katex", "dist");
   const dest = path.join("media", "katex");
-  fs.mkdirSync(path.join(dest, "contrib"), { recursive: true });
+  // The scripts are bundled from the katex package, so just the stylesheet
+  // and its fonts.  Start afresh so that nothing stale gets packaged.
+  fs.rmSync(dest, { recursive: true, force: true });
   fs.cpSync(path.join(katexDist, "fonts"), path.join(dest, "fonts"), { recursive: true });
-  fs.copyFileSync(path.join(katexDist, "katex.min.js"), path.join(dest, "katex.min.js"));
   fs.copyFileSync(path.join(katexDist, "katex.min.css"), path.join(dest, "katex.min.css"));
-  fs.copyFileSync(
-    path.join(katexDist, "contrib", "auto-render.min.js"),
-    path.join(dest, "contrib", "auto-render.min.js"),
-  );
 }
 
 build().catch((e) => {

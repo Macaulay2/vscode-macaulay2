@@ -1,5 +1,4 @@
 declare const MINIMAL;
-// import { autoRender } from "./autoRender";
 import { webAppTags, webAppClasses, webAppRegex } from "./tags.js";
 import {
   shouldAppendProtocolNewlineToPreviousOutput,
@@ -21,12 +20,15 @@ import {
   language,
   parseLocation,
 } from "./htmlTools.js";
-
-import Prism from "prismjs";
-import macaulay2 from "prismjs-macaulay2";
-
-Prism.manual = true;
-macaulay2(Prism);
+import {
+  continuationIndentClass,
+  highlightMacaulay2Element,
+  highlightedMacaulay2Text,
+  isHtmlHelpLink,
+  linkifyM2FileLocationTextNodeWithPreviousTail,
+  linkTarget,
+  renderM2Html,
+} from "./m2Html.js";
 
 /*
 function dehtml(s) {
@@ -101,7 +103,6 @@ const Shell = function (
   const standardPromptClass = "M2StandardPrompt";
   const standardSubmittedInputClass = "M2StandardSubmittedInput";
   const standardCellClass = "M2StandardCell";
-  const continuationIndentClass = "M2ContinuationIndent";
 
   const isEmptyCell = function (el) {
     // tests if a cell is empty
@@ -118,20 +119,15 @@ const Shell = function (
     emit("openHelp", url);
   };
 
+  const openFileLocation = function (target: string) {
+    emit("open", target);
+  };
+
   const normalizeOpeningHref = function (href: string) {
     href = href.trim();
     const quotedHref = href.match(/^["'](.+?)["'][.,;:!?]*$/);
     if (quotedHref) return quotedHref[1];
     return href.replace(/[.,;:!?]+$/, "");
-  };
-
-  const isHtmlHelpLink = function (href: string) {
-    const path = href.split("#", 1)[0].split("?", 1)[0];
-    return (
-      /^file:\/\/.+\.html?$/i.test(path) ||
-      /^[a-zA-Z]:[\\/].+\.html?$/i.test(path) ||
-      (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(path) && /\.html?$/i.test(path))
-    );
   };
 
   const openStandardViewHelpLinks = function (txt: string) {
@@ -157,123 +153,6 @@ const Shell = function (
     pendingStandardViewHelpOutput = searchText
       .substring(Math.max(consumedIndex, lastLineIndex))
       .slice(-4096);
-  };
-
-  const getM2FileLocationLinks = function (txt: string) {
-    const re =
-      /((?:[A-Za-z]:[\\/])?[^\s:"'<>]+\.m2):(\d+)(?::(\d+))?(?:-(\d+)(?::(\d+))?)?/g;
-    const links: {
-      index: number;
-      text: string;
-      target: string;
-    }[] = [];
-    let match: RegExpExecArray | null;
-
-    while ((match = re.exec(txt)) !== null) {
-      const [, filePath, lineNum, colNum, endLineNum, endColNum] = match;
-      let target = filePath + "#" + lineNum;
-      if (colNum !== undefined) target += ":" + colNum;
-      if (endLineNum !== undefined) {
-        target += "-" + endLineNum;
-        if (endColNum !== undefined) target += ":" + endColNum;
-      }
-      links.push({
-        index: match.index,
-        text: match[0],
-        target,
-      });
-    }
-
-    return links;
-  };
-  // Bound cross-chunk rescans while still catching normal split file locations.
-  const m2FileLocationChunkTailLength = 4096;
-  const shouldSkipM2FileLocationTextNode = function (node: Node) {
-    const parent = node.parentElement;
-    if (!parent) return true;
-    if (parent.closest("a")) return true;
-    return !!parent.closest("script, style, textarea, .M2Input");
-  };
-  const linkifyM2FileLocationTextNode = function (node: Text) {
-    const text = node.nodeValue || "";
-    const links = getM2FileLocationLinks(text);
-    if (links.length === 0) return;
-
-    const fragment = document.createDocumentFragment();
-    let lastIndex = 0;
-
-    for (const linkInfo of links) {
-      if (linkInfo.index > lastIndex) {
-        fragment.appendChild(
-          document.createTextNode(text.substring(lastIndex, linkInfo.index)),
-        );
-      }
-
-      const link = document.createElement("a");
-      link.textContent = linkInfo.text;
-      link.href = "#";
-      link.title = "Open source";
-      link.style.textDecoration = "underline";
-      link.style.cursor = "pointer";
-      link.dataset.macaulay2SourceLocation = "true";
-      link.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        emit("open", linkInfo.target);
-      };
-      fragment.appendChild(link);
-      lastIndex = linkInfo.index + linkInfo.text.length;
-    }
-
-    if (lastIndex < text.length) {
-      fragment.appendChild(document.createTextNode(text.substring(lastIndex)));
-    }
-
-    node.replaceWith(fragment);
-  };
-  const linkifyM2FileLocationTextNodeWithPreviousTail = function (node: Text) {
-    if (shouldSkipM2FileLocationTextNode(node)) return;
-
-    const previous = node.previousSibling;
-    if (
-      previous instanceof Text &&
-      !shouldSkipM2FileLocationTextNode(previous)
-    ) {
-      const previousText = previous.nodeValue || "";
-      const nodeText = node.nodeValue || "";
-      if (previousText.length > m2FileLocationChunkTailLength) {
-        const splitIndex = previousText.length - m2FileLocationChunkTailLength;
-        previous.nodeValue = previousText.substring(0, splitIndex);
-        node.nodeValue = previousText.substring(splitIndex) + nodeText;
-      } else {
-        previous.nodeValue = previousText + nodeText;
-        node.remove();
-        node = previous;
-      }
-    }
-
-    linkifyM2FileLocationTextNode(node);
-  };
-  const linkifyM2FileLocations = function (container: Node) {
-    container.normalize();
-    const walker = document.createTreeWalker(
-      container,
-      NodeFilter.SHOW_TEXT,
-      {
-        acceptNode(node) {
-          return shouldSkipM2FileLocationTextNode(node)
-            ? NodeFilter.FILTER_REJECT
-            : NodeFilter.FILTER_ACCEPT;
-        },
-      },
-    );
-    const textNodes: Text[] = [];
-    let node = walker.nextNode();
-    while (node) {
-      textNodes.push(node as Text);
-      node = walker.nextNode();
-    }
-    textNodes.forEach(linkifyM2FileLocationTextNode);
   };
 
   const outputScrollClass = "M2OutputScroll";
@@ -470,140 +349,6 @@ const Shell = function (
   const normalizePlainText = function (txt: string) {
     return txt.replace(/\t/g, "    ");
   };
-  const blockedHtmlElementNames = new Set([
-    "base",
-    "embed",
-    "iframe",
-    "link",
-    "meta",
-    "object",
-    "script",
-  ]);
-  const urlAttributeNames = new Set([
-    "action",
-    "formaction",
-    "href",
-    "poster",
-    "src",
-    "xlink:href",
-  ]);
-  const isDangerousUrl = function (value: string) {
-    const normalized = value
-      .trim()
-      .replace(/[\u0000-\u001f\u007f\s]+/g, "")
-      .toLowerCase();
-    if (
-      normalized.startsWith("javascript:") ||
-      normalized.startsWith("vbscript:")
-    )
-      return true;
-    return (
-      normalized.startsWith("data:") &&
-      !/^data:image\/(?:gif|jpe?g|png|svg\+xml|webp);/i.test(normalized)
-    );
-  };
-  const preserveTrustedVectorGraphicsHandler = function (
-    el: Element,
-    attrName: string,
-    attrValue: string,
-  ) {
-    if (el.tagName.toLowerCase() != "animate" || attrName != "onbegin") return;
-
-    const match = attrValue.match(
-      /^\s*gfxToggleRotation\s*\(\s*event\s*,\s*(true|false)\s*\)\s*;?\s*$/,
-    );
-    if (!match) return;
-
-    el.setAttribute("data-gfx-toggle-rotation-onbegin", match[1]);
-  };
-  const sanitizeHtmlElement = function (el: Element) {
-    Array.from(el.attributes).forEach((attr) => {
-      const attrName = attr.name.toLowerCase();
-      if (attrName.startsWith("on") || attrName == "srcdoc") {
-        preserveTrustedVectorGraphicsHandler(el, attrName, attr.value);
-        el.removeAttribute(attr.name);
-        return;
-      }
-      if (urlAttributeNames.has(attrName) && isDangerousUrl(attr.value)) {
-        el.removeAttribute(attr.name);
-        return;
-      }
-      if (
-        attrName == "style" &&
-        /(?:expression\s*\(|url\s*\(\s*['"]?\s*(?:javascript|vbscript):)/i.test(
-          attr.value,
-        )
-      ) {
-        el.removeAttribute(attr.name);
-      }
-    });
-  };
-  const sanitizeHtmlTree = function (root: ParentNode) {
-    Array.from(root.children).forEach((el) => {
-      if (blockedHtmlElementNames.has(el.tagName.toLowerCase())) {
-        el.remove();
-        return;
-      }
-      sanitizeHtmlElement(el);
-      sanitizeHtmlTree(el);
-    });
-  };
-  const sanitizedHtmlFragment = function (html: string) {
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    sanitizeHtmlTree(template.content);
-    return template.content;
-  };
-  const initializeVectorGraphics = function (
-    container: HTMLElement,
-    retries = 100,
-  ) {
-    const initializer = (window as any).gfxInitializeMacaulay2Graphics;
-    if (typeof initializer == "function") {
-      initializer(container);
-      return;
-    }
-    if (retries <= 0) return;
-    setTimeout(() => initializeVectorGraphics(container, retries - 1), 25);
-  };
-  const defaultMathIgnoredTags = [
-    "script",
-    "noscript",
-    "style",
-    "textarea",
-    "pre",
-    "code",
-    "option",
-  ];
-  const renderMathInElement = function (
-    container: HTMLElement | Element,
-    ignoredTags: string[],
-  ) {
-    const renderMath = (window as any).renderMathInElement;
-    if (typeof renderMath != "function") return;
-
-    try {
-      renderMath(container, {
-        strict: false,
-        trust: true,
-        // Dense Macaulay2 output can contain thousands of thin-space macros.
-        maxExpand: 100000,
-        delimiters: [{ left: "$", right: "$", display: false }],
-        ignoredTags,
-      });
-    } catch (err) {
-      console.warn("Could not render Macaulay2 output math", err);
-    }
-  };
-  const renderMathInHtml = function (container: HTMLElement) {
-    // SVG output is already structured markup, not TeX-bearing prose.
-    renderMathInElement(container, defaultMathIgnoredTags.concat(["svg"]));
-    // VectorGraphics uses foreignObject text for axis labels such as $x$ and
-    // $y$, so render just those HTML islands inside the skipped SVG trees.
-    container
-      .querySelectorAll("svg foreignObject, svg foreignobject")
-      .forEach((el) => renderMathInElement(el, defaultMathIgnoredTags));
-  };
   const inputSwitchesToStandardMode = function (txt: string) {
     return /(?:^|[;\n])\s*topLevelMode\s*=\s*Standard\s*(?:;|$)/.test(txt);
   };
@@ -703,52 +448,6 @@ const Shell = function (
     seenCompletionLabels.add(item.label);
     return true;
   });
-  const highlightedMacaulay2Text = function (text: string) {
-    const template = document.createElement("template");
-    template.innerHTML = Prism.highlight(
-      text,
-      Prism.languages.macaulay2,
-      "macaulay2",
-    );
-    return template.content;
-  };
-
-  const highlightMacaulay2Element = function (el: HTMLElement) {
-    const originalNodes = Array.from(el.childNodes);
-    const hasContinuationIndent = originalNodes.some(
-      (node) =>
-        node instanceof HTMLElement &&
-        node.classList.contains(continuationIndentClass),
-    );
-    const text = el.textContent || "";
-    if (!el.dataset.m2code) el.dataset.m2code = text;
-    el.textContent = "";
-    if (!hasContinuationIndent) {
-      el.appendChild(highlightedMacaulay2Text(text));
-      return;
-    }
-
-    originalNodes.forEach((node) => {
-      if (
-        node instanceof HTMLElement &&
-        node.classList.contains(continuationIndentClass)
-      ) {
-        el.appendChild(node);
-      } else {
-        el.appendChild(highlightedMacaulay2Text(node.textContent || ""));
-      }
-    });
-  };
-
-  const highlightMacaulay2CodeElements = function (container: HTMLElement) {
-    Array.from(container.querySelectorAll("code") as NodeListOf<HTMLElement>)
-      .filter((code) => language(code) == "Macaulay2")
-      .forEach((code) => {
-        if (code.classList.contains("M2HighlightedCode")) return;
-        highlightMacaulay2Element(code);
-        code.classList.add("M2HighlightedCode");
-      });
-  };
   let completionMenu: HTMLUListElement | null = null;
   let completionMatches: CompletionItem[] = [];
   let completionStart = 0;
@@ -1155,14 +854,14 @@ const Shell = function (
         if (rowcols && name == "stdio") {
           obj.selectPastInput(document.activeElement, rowcols);
           e.preventDefault();
-        } else if (isHtmlHelpLink(href)) {
+          return;
+        }
+        const link = linkTarget(t);
+        if (link) {
           e.preventDefault();
           e.stopPropagation();
-          openHelp(href);
-        } else if (!t.host || t.host == window.location.host) {
-          e.preventDefault();
-          e.stopPropagation();
-          emit("open", href); // calls to local files are redirected to editor
+          if (link.opener == "openHelp") openHelp(link.target);
+          else emit("open", link.target);
         }
         return;
       }
@@ -1407,21 +1106,9 @@ const Shell = function (
       if (anc.classList.contains("M2Input")) {
         anc.parentElement.insertBefore(htmlSec, anc);
       }
-      htmlSec.appendChild(sanitizedHtmlFragment(htmlSec.dataset.code || ""));
-      // KaTeX rendering // TODO reinstate bundled version
-      // autoRender(htmlSec);
-      // instead we use the non-bundled katex
-      renderMathInHtml(htmlSec);
-      highlightMacaulay2CodeElements(htmlSec);
-      initializeVectorGraphics(htmlSec);
-      linkifyM2FileLocations(htmlSec);
-      // auto opening links
-      Array.from(
-        htmlSec.querySelectorAll("a.auto") as NodeListOf<HTMLAnchorElement>,
-      ).forEach((x) => {
-        let url = x.getAttribute("href") || x.href;
-        console.log("Opening URL " + url);
-        openHelp(url);
+      renderM2Html(htmlSec, htmlSec.dataset.code || "", {
+        openFileLocation,
+        openAuto: openHelp,
       });
       // error highlighting
       Array.from(
@@ -1702,7 +1389,7 @@ const Shell = function (
 
     const node = document.createTextNode(msg);
     appendNode(node);
-    linkifyM2FileLocationTextNodeWithPreviousTail(node);
+    linkifyM2FileLocationTextNodeWithPreviousTail(node, openFileLocation);
     if (target != htmlSec) queueOutputScrollStateUpdate(target);
   };
 

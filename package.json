@@ -19,6 +19,7 @@
 	"activationEvents": [
 		"onLanguage:macaulay2",
 		"onCommand:macaulay2.openGettingStartedExample",
+		"onRenderer:macaulay2.notebookRenderer",
 		"onStartupFinished"
 	],
 	"main": "./out/extension.js",
@@ -106,6 +107,7 @@
 			{
 				"id": "macaulay2.notebookRenderer",
 				"displayName": "Macaulay2 Notebook Renderer",
+				"requiresMessaging": "optional",
 				"entrypoint": {
 					"extends": "vscode.builtin-renderer",
 					"path": "./media/notebookRenderer.js"
@@ -324,6 +326,7 @@
 		"format": "prettier --write src/*/*.ts"
 	},
 	"devDependencies": {
+		"@types/jsdom": "^21.1.7",
 		"@types/mocha": "^2.2.48",
 		"@types/node": "^10.12.21",
 		"@types/prismjs": "^1.26.6",
@@ -334,6 +337,7 @@
 		"esbuild": "^0.28.1",
 		"highlight.js": "^11.11.1",
 		"highlightjs-macaulay2": "^0.4.2",
+		"jsdom": "^26.1.0",
 		"katex": "^0.16.47",
 		"prettier": "^3.5.3",
 		"prismjs": "^1.30.0",

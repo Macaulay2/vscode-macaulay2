@@ -5,6 +5,7 @@
 import * as vscode from "vscode";
 import * as repl from "./repl";
 import * as formatter from "./formatter";
+import * as notebook from "./notebook";
 import {
   createCachedCommandResolver,
   probeConfiguredCommand,
@@ -155,6 +156,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   repl.activate(context, getWebviewCompletionItems);
   formatter.activate(context);
+  notebook.activate(context);
   context.subscriptions.push(controller);
   context.subscriptions.push(
     vscode.commands.registerCommand("macaulay2.restartLanguageServer", () =>
